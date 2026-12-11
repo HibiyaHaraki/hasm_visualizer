@@ -186,10 +186,18 @@ export function limitRenderedNodes(payload, maxNodes = DEFAULT_MAX_RENDERED_NODE
   const experienceNodes = nodes.filter((node) => node.entityType === "EXPERIENCE");
   const personNodes = nodes.filter((node) => node.entityType === "PERSON");
   const allFactNodes = nodes.filter((node) => node.entityType === "FACT");
-  const factNodes = allFactNodes.slice(0, Math.max(maxNodes - experienceNodes.length - personNodes.length, 0));
+  const factNodes = [];
+  const groups = new Map();
+  allFactNodes.forEach((node) => {
+    if (!groups.has(node.id)) groups.set(node.id, []);
+    groups.get(node.id).push(node);
+  });
+  const available = Math.max(maxNodes - experienceNodes.length - personNodes.length, 0);
+  groups.forEach((group) => { if (factNodes.length + group.length <= available) factNodes.push(...group); });
   const dropped = allFactNodes.length - factNodes.length;
   const keptIds = new Set([...experienceNodes, ...personNodes, ...factNodes].map((node) => node.id));
   const lines3d = (payload.lines3d || []).filter((line) => {
+    if (line.lineType === "FACT_INTERVAL") return keptIds.has(line.id);
     if (line.lineType !== "LINK") return true;
     return keptIds.has(line.fromId) && keptIds.has(line.toId);
   });
@@ -259,7 +267,7 @@ function createTimelineAxis(scene, payload, factDatesById, color) {
     disposables.push(tick);
 
     const factAtZ = firstFactByZ.get(z);
-    const label = factDatesById?.get(factAtZ?.id) || `#${(index * tickStride) + 1}`;
+    const label = factAtZ?.factTime || factDatesById?.get(factAtZ?.id) || `#${(index * tickStride) + 1}`;
     const sprite = createTimelineLabel(label, color);
     sprite.position.set(axisX - 2.2, axisY, z);
     scene.add(sprite);
@@ -398,6 +406,16 @@ export function createCommitGraph(container, payload, theme, onSelect, onHover, 
       ? new THREE.QuadraticBezierCurve3(from, new THREE.Vector3(...line.controlPoints[0]), to).getPoints(24)
       : [from, to];
     const color = resolveLineColor(line);
+    const interval = line.lineType === "FACT_INTERVAL";
+    if (interval) {
+      const geometry = new THREE.TubeGeometry(new THREE.LineCurve3(from, to), 1, 0.14, 8, false);
+      const material = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.22, depthWrite: false });
+      const mesh = new THREE.Mesh(geometry, material);
+      scene.add(mesh);
+      lineMeshes.push(mesh);
+      fovCulledMeshes.push(mesh);
+      return;
+    }
     const curve = new THREE.CatmullRomCurve3(points);
     const geometry = new THREE.TubeGeometry(curve, Math.max(points.length - 1, 1), 0.075, 8, false);
     const material = new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.1 });

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createCommitGraph, buildEntityColors, buildExperienceColorMaps, positionKey, limitRenderedNodes, DEFAULT_MAX_RENDERED_NODES } from './threeCommitGraph.js';
 import { createCommitGraph2D } from './twoCommitGraph.js';
-import { computeFactRowIndexById, computeLaneIndexByKey, graphWidthForLaneCount, ROW_HEIGHT_PX, TABLE_HEADER_HEIGHT_PX, TIME_AXIS_WIDTH_PX, deduplicateFactPlacements } from './graph2DLayout.js';
+import { computeFactRows, factRowKey, computeLaneIndexByKey, graphWidthForLaneCount, ROW_HEIGHT_PX, TABLE_HEADER_HEIGHT_PX, TIME_AXIS_WIDTH_PX, deduplicateFactPlacements } from './graph2DLayout.js';
 import { DEFAULT_LAYOUT_FILTER, nextLayoutFilter, TIME_SCALE_MODES } from './layoutFilter.js';
 import { computeVisualizerLayoutJS } from './layoutCalculator.js';
 import { SAMPLE_HASM_MODELS } from './sampleModels.js';
@@ -234,16 +234,7 @@ export function HasmVisualizerComponent({
   // drives the graph's pixel width so the FACT table follows the last EXPERIENCE lane.
   const factRows = useMemo(() => {
     if (!renderPayload) return [];
-    const factNodeById = new Map();
-    renderPayload.nodes3d.forEach((node) => {
-      if (node.entityType === 'FACT' && (!factNodeById.has(node.id) || node.isDirectFact && !factNodeById.get(node.id).isDirectFact)) factNodeById.set(node.id, node);
-    });
-    const rows = [];
-    computeFactRowIndexById(renderPayload).forEach((rowIndex, id) => {
-      const node = factNodeById.get(id);
-      if (node) rows[rowIndex] = node;
-    });
-    return rows.filter(Boolean);
+    return computeFactRows(renderPayload);
   }, [renderPayload]);
   const laneCount = useMemo(() => (renderPayload ? computeLaneIndexByKey(renderPayload).size : 1), [renderPayload]);
   const graphPaneWidthPx = graphWidthForLaneCount(laneCount) + (isTimeAxis2D ? TIME_AXIS_WIDTH_PX : 0);
@@ -727,7 +718,7 @@ export function HasmVisualizerComponent({
                     const experienceColor = experience && experienceColors?.trunkColorByPositionKey.get(positionKey(experience.x, experience.y));
                     return (
                       <tr
-                        key={row.id}
+                        key={factRowKey(row)}
                         className={isActive ? 'is-active' : ''}
                         onMouseEnter={(event) => setHoveredNode({ ...row, screenX: event.clientX, screenY: event.clientY })}
                         onMouseLeave={() => setHoveredNode(null)}
@@ -740,9 +731,10 @@ export function HasmVisualizerComponent({
                           {' '}
                           <span className="HasmVisualizer_FactTitle">
                             {row.label}
+                            {row.factEndpoint ? ` (${row.factEndpoint})` : ''}
                           </span>
                         </td>
-                        <td>{resolvedFactDates.get(row.id) || ''}</td>
+                        <td>{row.factTime || resolvedFactDates.get(row.id) || ''}</td>
                       </tr>
                     );
                   })}
@@ -783,7 +775,7 @@ export function HasmVisualizerComponent({
               <div>{labels?.owner || 'Owner'}: {hoveredNode.personName}</div>
             )}
             {viewMode === '2d' && isTimeAxis2D && hoveredNode.entityType === 'FACT' && (
-              <div>{labels?.factTime || 'Time'}: {resolvedFactDates.get(hoveredNode.id) || ''}</div>
+              <div>{labels?.factTime || 'Time'}: {hoveredNode.factTime || resolvedFactDates.get(hoveredNode.id) || ''}</div>
             )}
             {(linkDescriptionsByNodeId.get(hoveredNode.id) || []).map((description) => (
               <div key={description} className="HasmVisualizer_TooltipLink">LINK: {description}</div>

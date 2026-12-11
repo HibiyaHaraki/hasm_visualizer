@@ -11,12 +11,29 @@ export const LANE_WIDTH_PX = 56;
 export const LANE_LEFT_MARGIN_PX = 21;
 export const TIME_AXIS_WIDTH_PX = 190;
 
+// [REQ-03-RULE-022] Distinct endpoint rows retain the original entity identity.
+export function factRowKey(node) {
+  return node.factEndpoint === "end" ? `${node.id}:end` : node.id;
+}
+
+// [REQ-03-RULE-022] Reflections share endpoint rows, preferring direct placements.
+export function computeFactRows(payload) {
+  const rows = new Map();
+  payload.nodes3d.filter((node) => node.entityType === "FACT")
+    .slice().sort((a, b) => b.z - a.z || factRowKey(a).localeCompare(factRowKey(b)))
+    .forEach((node) => {
+      const key = factRowKey(node);
+      if (!rows.has(key) || node.isDirectFact && !rows.get(key).isDirectFact) rows.set(key, node);
+    });
+  return [...rows.values()];
+}
+
 // Preserve distinct branch placements/reflections, but prefer direct records for duplicate lanes.
 export function deduplicateFactPlacements(payload) {
   const placements = new Map();
   for (const node of payload.nodes3d) {
     if (node.entityType !== "FACT") continue;
-    const key = `${node.id}|${positionKey(node.x, node.y)}`;
+    const key = `${factRowKey(node)}|${positionKey(node.x, node.y)}`;
     if (!placements.has(key) || node.isDirectFact) placements.set(key, node);
   }
   return { ...payload, nodes3d: [
@@ -71,15 +88,7 @@ export function computeLaneIndexByKey(payload) {
 // (newest first, so the table reads newest → oldest top to bottom), and a fact that
 // appears on multiple lanes (ancestor EXPERIENCE copies) shares a single row.
 export function computeFactRowIndexById(payload) {
-  const rowIndexById = new Map();
-  payload.nodes3d
-    .filter((node) => node.entityType === "FACT")
-    .slice()
-    .sort((left, right) => right.z - left.z || String(left.id).localeCompare(String(right.id)))
-    .forEach((node) => {
-      if (!rowIndexById.has(node.id)) rowIndexById.set(node.id, rowIndexById.size);
-    });
-  return rowIndexById;
+  return new Map(computeFactRows(payload).map((node, index) => [factRowKey(node), index]));
 }
 
 export function laneX(laneIndexByKey, key, laneWidthPx = LANE_WIDTH_PX) {

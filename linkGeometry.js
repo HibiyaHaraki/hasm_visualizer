@@ -57,7 +57,7 @@ export function createLinkGeometryResolver(payload, mapPoint = (point) => point)
     const fromNode = nodes.get(line.fromId);
     const toNode = nodes.get(line.toId);
     if (!fromNode || !toNode || fromNode.entityType === "PERSON" || toNode.entityType === "PERSON") return null;
-    const pointOf = (node) => mapPoint([node.x, node.y, node.z]);
+    const pointOf = (node, point) => mapPoint(point || [node.x, node.y, node.z]);
     const segmentOf = (node) => {
       const branch = branches.get(node.id);
       return branch ? visibleSegment(branch, viewport.project) : null;
@@ -66,8 +66,8 @@ export function createLinkGeometryResolver(payload, mapPoint = (point) => point)
     const toSegment = toNode.entityType === "EXPERIENCE" ? segmentOf(toNode) : null;
     if ((fromNode.entityType === "EXPERIENCE" && !fromSegment)
       || (toNode.entityType === "EXPERIENCE" && !toSegment)) return null;
-    let from = pointOf(fromNode);
-    let to = pointOf(toNode);
+    let from = pointOf(fromNode, line.from);
+    let to = pointOf(toNode, line.to);
     if ((fromSegment && !toSegment && viewport.project(to)[3] <= 0)
       || (toSegment && !fromSegment && viewport.project(from)[3] <= 0)) return null;
     if (fromSegment && toSegment) {

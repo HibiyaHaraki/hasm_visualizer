@@ -8,6 +8,14 @@ import {
   RELATIONSHIP_POSITION_WEIGHT,
 } from "./relationshipGraph.js";
 
+function factTimestamp(value) {
+  const date = String(value).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))?$/i.test(value)
+    || date.startsWith("0000-")) return NaN;
+  const day = Date.parse(date);
+  return Number.isFinite(day) && new Date(day).toISOString().slice(0, 10) === date ? Date.parse(value) : NaN;
+}
+
 export function computeVisualizerLayoutJS(model, filter) {
   const timeScaleMode = filter?.timeScaleMode || "Linear";
   const zScaleFactor = Number(filter?.zScaleFactor || 1.0);
@@ -44,9 +52,30 @@ export function computeVisualizerLayoutJS(model, filter) {
   });
 
   const earliestTime = facts.length > 0 ? timeKey(facts[0].occurred_at || facts[0].occurredAt) : 0;
+  const events = [];
+  facts.forEach((fact) => {
+    const startText = fact.occurred_at || fact.occurredAt || "";
+    const endText = fact.end_time || fact.endTime || "";
+    const start = factTimestamp(startText);
+    const end = factTimestamp(endText);
+    if (endText && endText !== startText && (!Number.isFinite(start) || !Number.isFinite(end) || end < start)) {
+      throw new Error("EntityValidationError::InvalidFactTime");
+    }
+    events.push({ id: factIdOf(fact), time: Number.isFinite(start) ? start : 0, end: false });
+    if (end > start) events.push({ id: factIdOf(fact), time: end, end: true });
+  });
+  const hasIntervals = events.length > facts.length;
+  events.sort((a, b) => a.time - b.time || a.id.localeCompare(b.id) || Number(a.end) - Number(b.end));
+  const eventZs = new Map(hasIntervals ? events.map((event, index) => {
+    const days = (event.time - events[0].time) / 86400000;
+    const z = timeScaleMode === "SequentialIndex" ? index + 1
+      : timeScaleMode === "Logarithmic" ? 1 + Math.log10(days + 1) : 1 + days / 30;
+    return [`${event.id}:${event.end}`, z * zStepValue];
+  }) : []);
   facts.forEach((fact, index) => {
     const tKey = timeKey(fact.occurred_at || fact.occurredAt);
-    const z = factZ(timeScaleMode, index, tKey, earliestTime, zStepValue);
+    const z = eventZs.get(`${factIdOf(fact)}:false`) ?? factZ(timeScaleMode, index, tKey, earliestTime, zStepValue);
+    const endZ = eventZs.get(`${factIdOf(fact)}:true`);
 
     const expIds = fact.experience_ids || fact.experienceIds || [];
     const directExperienceIds = new Set(expIds.map(String));
@@ -56,20 +85,24 @@ export function computeVisualizerLayoutJS(model, filter) {
 
     visibleBranches.forEach((branchId) => {
       const [x, y] = branchId && branchPositions.has(branchId) ? branchPositions.get(branchId) : [0.0, 0.0];
-      if (branchId) {
-        experienceFactZs.set(branchId, [...(experienceFactZs.get(branchId) || []), z]);
-      }
-      nodes.push({
-        id: factIdOf(fact),
-        entityType: "FACT",
-        label: fact.fact_name || fact.name || "Fact",
-        x,
-        y,
-        z,
-        // True only where the FACT is registered directly on this EXPERIENCE; false where it is
-        // merely reflected onto an ancestor EXPERIENCE (recursive inheritance), which renders
-        // transparent so the directly-registered instance reads as the "real" one.
-        isDirectFact: !branchId || directExperienceIds.has(branchId),
+      if (endZ !== undefined) lines.push({
+        id: factIdOf(fact), lineType: "FACT_INTERVAL", from: [x, y, z], to: [x, y, endZ],
+      });
+      const endpoints = [{ z, factTime: fact.occurred_at || fact.occurredAt, factEndpoint: endZ === undefined ? undefined : "start" }];
+      if (endZ !== undefined) endpoints.push({ z: endZ, factTime: fact.end_time || fact.endTime, factEndpoint: "end" });
+      endpoints.forEach((endpoint) => {
+        if (branchId) {
+          experienceFactZs.set(branchId, [...(experienceFactZs.get(branchId) || []), endpoint.z]);
+        }
+        nodes.push({
+          id: factIdOf(fact),
+          entityType: "FACT",
+          label: fact.fact_name || fact.factName || fact.name || "Fact",
+          x,
+          y,
+          ...endpoint,
+          isDirectFact: !branchId || directExperienceIds.has(branchId),
+        });
       });
     });
   });
@@ -127,7 +160,11 @@ export function computeVisualizerLayoutJS(model, filter) {
 
   // Prefer a directly recorded FACT over an ancestor reflection for LINK geometry.
   const nodeById = new Map();
-  nodes.forEach((node) => { if (!nodeById.has(node.id) || node.isDirectFact) nodeById.set(node.id, node); });
+  nodes.forEach((node) => {
+    const current = nodeById.get(node.id);
+    if (!current || node.isDirectFact && !current[0].isDirectFact) nodeById.set(node.id, [node]);
+    else if (node.isDirectFact && current[0].isDirectFact && node.x === current[0].x && node.y === current[0].y) current.push(node);
+  });
 
   const links = model?.links || [];
   links.forEach((link) => {
@@ -137,25 +174,26 @@ export function computeVisualizerLayoutJS(model, filter) {
     // ends survived scoping/filtering); every unordered pair among related_ids gets its own line.
     for (let i = 0; i < relatedIds.length; i += 1) {
       for (let j = i + 1; j < relatedIds.length; j += 1) {
-        const fromNode = nodeById.get(relatedIds[i]);
-        const toNode = nodeById.get(relatedIds[j]);
-        if (!fromNode || !toNode) continue;
-        // PERSON nodes sit at an arbitrary fixed placeholder position (not real FACT/EXPERIENCE
-        // geometry), so a LINK touching one renders as a stray, meaningless line/membrane -
-        // PERSON-related LINKs are no longer visualized at all.
-        if (fromNode.entityType === "PERSON" || toNode.entityType === "PERSON") continue;
-        if ([fromNode, toNode].some((node) => node.entityType === "EXPERIENCE" && !experienceFactZs.has(node.id))) continue;
-        const isFactFact = fromNode.entityType === "FACT" && toNode.entityType === "FACT";
-        lines.push({
-          id: linkId,
-          lineType: "LINK",
-          linkCategory: isFactFact ? "FACT_FACT" : "EXPERIENCE",
-          linkShape: "LINE",
-          fromId: fromNode.id,
-          toId: toNode.id,
-          from: [fromNode.x, fromNode.y, fromNode.z],
-          to: [toNode.x, toNode.y, toNode.z],
-        });
+        const fromNodes = nodeById.get(relatedIds[i]);
+        const toNodes = nodeById.get(relatedIds[j]);
+        if (!fromNodes || !toNodes) continue;
+        for (const fromNode of fromNodes) {
+          for (const toNode of toNodes) {
+            if (fromNode.entityType === "PERSON" || toNode.entityType === "PERSON") continue;
+            if ([fromNode, toNode].some((node) => node.entityType === "EXPERIENCE" && !experienceFactZs.has(node.id))) continue;
+            const isFactFact = fromNode.entityType === "FACT" && toNode.entityType === "FACT";
+            lines.push({
+              id: linkId,
+              lineType: "LINK",
+              linkCategory: isFactFact ? "FACT_FACT" : "EXPERIENCE",
+              linkShape: "LINE",
+              fromId: fromNode.id,
+              toId: toNode.id,
+              from: [fromNode.x, fromNode.y, fromNode.z],
+              to: [toNode.x, toNode.y, toNode.z],
+            });
+          }
+        }
       }
     }
   });

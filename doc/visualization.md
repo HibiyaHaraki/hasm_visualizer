@@ -5,6 +5,30 @@ shared even when a host supplies a layout through `computeLayout`.
 
 ## Entities
 
+### Instant and Interval FACTs
+
+`occurredAt` / `occurred_at` is the start. Missing ends or equal normalized
+timestamps remain Instant FACTs. A later `endTime` / `end_time` produces start
+and end markers with the same entity UUID on every direct/ancestor lane.
+`factEndpoint` identifies `start`/`end`; `factTime` supplies its timestamp.
+`FACT_INTERVAL` geometry joins each pair with alpha 0.22, ignores pointer
+events, and disables depth writes in 3D. A slightly wider span remains visible
+around the EXPERIENCE trunk without obscuring FACT markers.
+
+SequentialIndex has distinct start/end rows (`id` / `id:end`); reflections share
+each endpoint row. Linear/Logarithmic map all endpoint timestamps, including
+trunk extents. All-Instant mapping is unchanged. With intervals, elapsed days
+map to `(1 + days/30) * step` or `(1 + log10(days+1)) * step`, respectively;
+the legacy minimum clamp is not used because it collapses short durations.
+Both title rows navigate to the original FACT. Node budgeting retains/drops
+complete FACT groups, including reflections, and drops their spans and LINKs.
+XY distribution remains EXPERIENCE-aggregated.
+
+Each LINK entity pair expands over direct endpoint sets: one segment for two
+Instants, two against an Interval, four between Intervals. Lines retain their
+LINK ID. FACT coordinates come from each line rather than a last-node-by-ID
+lookup; EXPERIENCE attachments still use the visible timeline resolver.
+
 | Entity | 3D | 2D |
 | --- | --- | --- |
 | PERSON | Not drawn. Used for ownership and scope selection. | Same. |

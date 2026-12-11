@@ -83,7 +83,7 @@ export function createCommitGraph2D(container, payload, theme, onSelect, onHover
   const rowYByZ = new Map();
   payload.nodes3d
     .filter((node) => node.entityType === "FACT")
-    .forEach((node) => rowYByZ.set(node.z, factRowCenterY(node.id)));
+    .forEach((node) => rowYByZ.set(node.z, factRowCenterY(node.factEndpoint === "end" ? `${node.id}:end` : node.id)));
   const toXY = (point) => ({
     x: laneXPx(positionKey(point[0], point[1])),
     y: timeLayout ? timeLayout.toY(point[2]) : (rowYByZ.get(point[2]) ?? zFallbackY(point[2])),
@@ -130,7 +130,7 @@ export function createCommitGraph2D(container, payload, theme, onSelect, onHover
         x: axisX - 9, y, fill: highlightColor,
         "text-anchor": "end", "dominant-baseline": "middle", "font-size": 11,
       });
-      label.textContent = factDatesById?.get(node.id) || String(node.z);
+      label.textContent = node.factTime || factDatesById?.get(node.id) || String(node.z);
       svg.appendChild(label);
       lastLabelY = y;
     });
@@ -192,7 +192,10 @@ export function createCommitGraph2D(container, payload, theme, onSelect, onHover
   };
 
   payload.lines3d.filter((line) => line.lineType !== "LINK").forEach((line) => {
-    const color = resolveLineColor(line);
+    const interval = line.lineType === "FACT_INTERVAL";
+    const color = interval
+      ? factColorByPositionKey.get(positionKey(line.from[0], line.from[1])) || entityColors.FACT
+      : resolveLineColor(line);
     const from = toXY(line.from);
     const to = toXY(line.to);
     // Same perpendicular-offset control point as the 3D renderer's flat variant.
@@ -202,7 +205,9 @@ export function createCommitGraph2D(container, payload, theme, onSelect, onHover
       ? `M ${from.x} ${from.y} Q ${controlX} ${controlY} ${to.x} ${to.y}`
       : `M ${from.x} ${from.y} L ${to.x} ${to.y}`;
     const element = svgEl("path", {
-      d, fill: "none", stroke: color, "stroke-width": BRANCH_STROKE_PX, "stroke-linecap": "round",
+      d, fill: "none", stroke: color, "stroke-width": interval ? 10 : BRANCH_STROKE_PX,
+      "stroke-opacity": interval ? 0.22 : 1, "stroke-linecap": "round",
+      ...(interval ? { "data-fact-interval": line.id, "pointer-events": "none" } : {}),
     });
     svg.appendChild(element);
     if (line.lineType === "BRANCH") {
@@ -260,7 +265,8 @@ export function createCommitGraph2D(container, payload, theme, onSelect, onHover
       const key = positionKey(node.x, node.y);
       const color = factColorByPositionKey.get(key) || entityColors.FACT;
       const circle = svgEl("circle", {
-        cx: laneXPx(key), cy: timeLayout ? timeLayout.toY(node.z) : factRowCenterY(node.id), r: Math.min(FACT_RADIUS_PX, laneWidthPx * 0.4),
+        cx: laneXPx(key), cy: timeLayout ? timeLayout.toY(node.z) : factRowCenterY(node.factEndpoint === "end" ? `${node.id}:end` : node.id), r: Math.min(FACT_RADIUS_PX, laneWidthPx * 0.4),
+        "data-fact-id": node.id, "data-fact-endpoint": node.factEndpoint || "instant",
         fill: node.isDirectFact ? color : "none",
         stroke: color,
         "stroke-width": node.isDirectFact ? 0 : 2,

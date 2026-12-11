@@ -14,6 +14,11 @@ This project is licensed under the [MIT License](LICENSE).
 
 Centralizes the 3D visualizer so multiple HASM projects can reuse the same implementation instead of duplicating it.
 
+FACTs support Instant and Interval timing through `occurredAt` and optional
+`endTime`, with no stored mode flag. Intervals render two endpoints, an
+alpha-0.22 span and LINKs to both endpoints in 2D and 3D. See
+[the timing/geometry contract](doc/visualization.md#instant-and-interval-facts).
+
 ## Layout
 
 - `HasmVisualizerComponent.jsx` — React component entry point
