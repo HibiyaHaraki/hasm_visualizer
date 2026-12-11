@@ -1,0 +1,16 @@
+.HasmEntityIcon {
+  display: inline-block;
+  width: 1.2em;
+  height: 1.2em;
+  flex: none;
+  vertical-align: -0.2em;
+  margin-inline-end: 0.3em;
+  background-color: currentColor;
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  mask-position: center;
+}
+.HasmEntityIcon_PERSON { mask-image: url('./hasm_logo/logo/entity/person.svg'); }
+.HasmEntityIcon_EXPERIENCE { mask-image: url('./hasm_logo/logo/entity/experience.svg'); }
+.HasmEntityIcon_FACT { mask-image: url('./hasm_logo/logo/entity/fact.svg'); }
+.HasmEntityIcon_LINK { mask-image: url('./hasm_logo/logo/entity/link.svg'); }

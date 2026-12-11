@@ -1,0 +1,3 @@
+[submodule "hasm_logo"]
+	path = hasm_logo
+	url = https://github.com/HibiyaHaraki/hasm_logo.git

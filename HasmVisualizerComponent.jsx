@@ -22,6 +22,7 @@ import './visualizer-design.css';
 import { ExperienceBadge, experienceAtNode } from './ExperienceBadge.jsx';
 import { ExperienceMultiSelect } from './ExperienceMultiSelect.jsx';
 import ExperienceDistribution from './ExperienceDistribution.jsx';
+import { EntityIcon } from './EntityIcon.jsx';
 
 const logger = createLogger('hasm-3d-visualizer');
 
@@ -99,7 +100,8 @@ function toggleOptionOnPlainClick(event, apply) {
 
 // 3D commit graph surface. Without a `model` prop it runs as a self-contained demo over the bundled
 // sample packages; with `model` and `computeLayout` it renders a host application's live package,
-// so copying this folder alongside src/hasm_color_pattern and src/hasm_logger reproduces both.
+// so copying this folder (including its hasm_logo submodule) alongside src/hasm_color_pattern
+// and src/hasm_logger reproduces both.
 export function HasmVisualizerComponent({
   colorPattern = 'classic',
   labels,
@@ -770,7 +772,7 @@ export function HasmVisualizerComponent({
             <ExperienceBadge experience={experienceAtNode(renderPayload, hoveredNode)}
               color={hoveredNode.entityType === 'FACT' ? experienceColors?.trunkColorByPositionKey.get(positionKey(hoveredNode.x, hoveredNode.y)) : undefined}
               theme={themeColors} />
-            [{hoveredNode.entityType}] {hoveredNode.label}
+            <EntityIcon type={hoveredNode.entityType} /> {hoveredNode.label}
             {hoveredNode.entityType === 'EXPERIENCE' && hoveredNode.personName && (
               <div>{labels?.owner || 'Owner'}: {hoveredNode.personName}</div>
             )}
@@ -814,7 +816,7 @@ export function HasmVisualizerComponent({
       {selectedNode && !onSelectNode && (
         <div className="HasmVisualizer_Inspector">
           <div className="HasmVisualizer_InspectorTitle">
-            [{selectedNode.entityType}] {selectedNode.label}
+            <EntityIcon type={selectedNode.entityType} /> {selectedNode.label}
           </div>
           <div className="HasmVisualizer_InspectorMeta">
             <span>ID: {selectedNode.id}</span>
