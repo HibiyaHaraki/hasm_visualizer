@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { EntityIcon } from './EntityIcon.jsx';
 import './ExperienceMultiSelect.css';
 
 // Standalone picker: callers supply labels and opaque IDs, without host-specific dependencies.
@@ -63,6 +64,7 @@ export function ExperienceMultiSelect({ id, label, options, value, onChange, dis
       }}>
         {selected.map((option) => (
           <span className="badge experience-multi-badge" key={option.id}>
+            {entityType === 'EXPERIENCE' && <EntityIcon type="EXPERIENCE" decorative />}
             <span>{option.label}</span>
             <button type="button" disabled={disabled} aria-label={removeLabel(option.label)}
               onClick={(event) => { event.stopPropagation(); onChange(value.filter((item) => item !== option.id)); }}>×</button>

@@ -26,6 +26,7 @@
   border: 1px solid var(--theme-border, #777);
 }
 .experience-multi-badge > span { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.experience-multi-badge > .HasmEntityIcon { margin-inline-end: 0; }
 .experience-multi-badge button {
   flex: none; padding: 0 .2rem; border: 0; background: transparent;
   color: inherit; font: inherit; cursor: pointer;

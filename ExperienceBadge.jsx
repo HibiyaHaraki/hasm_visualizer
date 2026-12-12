@@ -1,5 +1,6 @@
 import React from 'react';
 import { positionKey, ensureReadableColor } from './threeCommitGraph.js';
+import { EntityIcon } from './EntityIcon.jsx';
 
 export function experienceAtNode(payload, node) {
   if (!node || node.entityType !== 'FACT') return null;
@@ -18,6 +19,7 @@ export function ExperienceBadge({ experience, color, theme, inline = false, href
       onSelect(experience);
     } : undefined}
     style={{ backgroundColor: color, color: ensureReadableColor(theme.textColor, color) }}>
+    <EntityIcon type="EXPERIENCE" decorative />
     {experience.label}
   </Tag>;
 }
