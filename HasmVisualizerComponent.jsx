@@ -102,6 +102,7 @@ function toggleOptionOnPlainClick(event, apply) {
 // sample packages; with `model` and `computeLayout` it renders a host application's live package,
 // so copying this folder (including its hasm_logo submodule) alongside src/hasm_color_pattern
 // and src/hasm_logger reproduces both.
+// [REQ-03-RULE-024] Canonical entity marks keep graph chrome and legend labels icon-first.
 export function HasmVisualizerComponent({
   colorPattern = 'classic',
   labels,
@@ -733,7 +734,9 @@ export function HasmVisualizerComponent({
               <table className="HasmVisualizer_FactTable">
                 <thead>
                   <tr>
-                    <th><EntityIcon type="FACT" decorative />{labels?.factTitle || 'FACT'}</th>
+                    <th aria-label={labels?.factTitle || 'FACT'} title={labels?.factTitle || 'FACT'}>
+                      <EntityIcon type="FACT" decorative /><span className="visually-hidden">{labels?.factTitle || 'FACT'}</span>
+                    </th>
                     <th>{labels?.factTime || 'Time'}</th>
                   </tr>
                 </thead>
@@ -812,24 +815,24 @@ export function HasmVisualizerComponent({
 
       {/* LEGEND */}
       <div className="HasmVisualizer_Legend">
-        <div className="HasmVisualizer_LegendItem">
+        <div className="HasmVisualizer_LegendItem" title={labels?.personLegend || 'PERSON (owner/group; not drawn as a node)'}>
           <EntityIcon type="PERSON" decorative />
-          <span>{labels?.personLegend || 'PERSON (owner/group; not drawn as a node)'}</span>
+          <span className="visually-hidden">{labels?.personLegend || 'PERSON (owner/group; not drawn as a node)'}</span>
         </div>
-        <div className="HasmVisualizer_LegendItem">
+        <div className="HasmVisualizer_LegendItem" title={labels?.experienceLegend || 'EXPERIENCE (fixed-position timeline)'}>
           <EntityIcon type="EXPERIENCE" decorative />
           <span className="HasmVisualizer_LegendMark HasmVisualizer_LegendExperience" aria-hidden="true" />
-          <span>{labels?.experienceLegend || 'EXPERIENCE (fixed-position timeline)'}</span>
+          <span className="visually-hidden">{labels?.experienceLegend || 'EXPERIENCE (fixed-position timeline)'}</span>
         </div>
-        {viewMode !== 'distribution' && <div className="HasmVisualizer_LegendItem">
+        {viewMode !== 'distribution' && <div className="HasmVisualizer_LegendItem" title={labels?.factLegend || 'FACT (solid = recorded; hollow = reflected)'}>
           <EntityIcon type="FACT" decorative />
           <span className="HasmVisualizer_LegendMark HasmVisualizer_LegendFact" aria-hidden="true" />
-          <span>{labels?.factLegend || 'FACT (solid = recorded; hollow = reflected)'}</span>
+          <span className="visually-hidden">{labels?.factLegend || 'FACT (solid = recorded; hollow = reflected)'}</span>
         </div>}
-        <div className="HasmVisualizer_LegendItem">
+        <div className="HasmVisualizer_LegendItem" title={labels?.linkLegend || 'LINK (dashed line)'}>
           <EntityIcon type="LINK" decorative />
           <span className="HasmVisualizer_LegendMark HasmVisualizer_LegendLink" aria-hidden="true" />
-          <span>{labels?.linkLegend || 'LINK (dashed line)'}</span>
+          <span className="visually-hidden">{labels?.linkLegend || 'LINK (dashed line)'}</span>
         </div>
         <div className="HasmVisualizer_LegendHint">
           {viewMode === 'distribution'
