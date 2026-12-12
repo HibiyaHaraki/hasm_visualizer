@@ -267,6 +267,25 @@ export function HasmVisualizerComponent({
   // panes updating, which is visible as jitter/shaking during fast or momentum scrolling.
   const scrollTop2DRef = useRef(initialViewState?.views?.['2d']?.scrollTop || 0);
   const factTableRef = useRef(null);
+  const graphViewportRef = useRef(null);
+  useEffect(() => {
+    const viewport = graphViewportRef.current;
+    if (!viewport || viewMode !== '2d' || isTimeAxis2D) return undefined;
+    const updateScrollbarHeight = () => {
+      viewport.parentElement?.style.setProperty(
+        '--HasmVisualizer-graph-scrollbar-height',
+        `${viewport.offsetHeight - viewport.clientHeight}px`,
+      );
+    };
+    updateScrollbarHeight();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updateScrollbarHeight);
+    observer?.observe(viewport);
+    window.addEventListener('resize', updateScrollbarHeight);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', updateScrollbarHeight);
+    };
+  }, [viewMode, isTimeAxis2D, needsScope]);
   // Clamp against the FACT table's own measured scroll extent (not an assumed pane height), so the
   // graph and table can never be driven to different scroll ranges and lose row/dot alignment.
   const clampScroll2D = useCallback((value) => {
@@ -397,6 +416,7 @@ export function HasmVisualizerComponent({
               headerHeightPx: measuredHeaderHeightPx || TABLE_HEADER_HEIGHT_PX,
               timeScaleMode: renderedTimeScale,
               timeLabel: labels?.factTime || 'Time',
+              horizontalScrollElement: graphViewportRef.current,
             },
             relationshipModel,
           );
@@ -686,7 +706,7 @@ export function HasmVisualizerComponent({
       </div>
 
       {/* GRAPH STAGE (2D split view or 3D WebGL) */}
-      <div className="graph-stage HasmVisualizer_Stage" aria-label={viewMode === '2d' ? '2D Commit Graph' : viewMode === '3d' ? '3D Commit Graph' : 'EXPERIENCE distribution graph'}>
+      <div className={`graph-stage HasmVisualizer_Stage${viewMode === '2d' && !isTimeAxis2D && !needsScope ? ' HasmVisualizer_StageWithTable' : ''}`} aria-label={viewMode === '2d' ? '2D Commit Graph' : viewMode === '3d' ? '3D Commit Graph' : 'EXPERIENCE distribution graph'}>
         {needsScope ? (
           <p className="HasmVisualizer_ScopePrompt">
             {labels?.scopePrompt
@@ -696,11 +716,15 @@ export function HasmVisualizerComponent({
           </p>
         ) : viewMode === '2d' ? (
           <div className="HasmVisualizer_Split2D" style={{ '--HasmVisualizer-row-height': `${rowHeightPx}px` }}>
-            <div
-              className="graph-canvas HasmVisualizer_Canvas HasmVisualizer_GraphPane2D"
-              style={{ width: `${graphPaneWidthPx}px`, ...(isTimeAxis2D ? { minWidth: '100%' } : {}) }}
-              ref={sceneRef}
-            />
+            <div className="HasmVisualizer_GraphViewport2D" ref={graphViewportRef}
+              style={{ flexBasis: isTimeAxis2D ? '100%' : `${graphPaneWidthPx}px` }}
+              role="region" aria-label={labels?.graphLanes || 'Graph lanes'} tabIndex={0}>
+              <div
+                className="graph-canvas HasmVisualizer_Canvas HasmVisualizer_GraphPane2D"
+                style={{ width: `${graphPaneWidthPx}px`, ...(isTimeAxis2D ? { minWidth: '100%' } : {}) }}
+                ref={sceneRef}
+              />
+            </div>
             {!isTimeAxis2D && <div
               className="HasmVisualizer_FactTablePane"
               ref={factTableRef}
@@ -709,7 +733,7 @@ export function HasmVisualizerComponent({
               <table className="HasmVisualizer_FactTable">
                 <thead>
                   <tr>
-                    <th>{labels?.factTitle || 'FACT'}</th>
+                    <th><EntityIcon type="FACT" decorative />{labels?.factTitle || 'FACT'}</th>
                     <th>{labels?.factTime || 'Time'}</th>
                   </tr>
                 </thead>
@@ -780,7 +804,7 @@ export function HasmVisualizerComponent({
               <div>{labels?.factTime || 'Time'}: {hoveredNode.factTime || resolvedFactDates.get(hoveredNode.id) || ''}</div>
             )}
             {(linkDescriptionsByNodeId.get(hoveredNode.id) || []).map((description) => (
-              <div key={description} className="HasmVisualizer_TooltipLink">LINK: {description}</div>
+              <div key={description} className="HasmVisualizer_TooltipLink"><EntityIcon type="LINK" />: {description}</div>
             ))}
           </div>
         )}
@@ -789,17 +813,21 @@ export function HasmVisualizerComponent({
       {/* LEGEND */}
       <div className="HasmVisualizer_Legend">
         <div className="HasmVisualizer_LegendItem">
+          <EntityIcon type="PERSON" decorative />
           <span>{labels?.personLegend || 'PERSON (owner/group; not drawn as a node)'}</span>
         </div>
         <div className="HasmVisualizer_LegendItem">
+          <EntityIcon type="EXPERIENCE" decorative />
           <span className="HasmVisualizer_LegendMark HasmVisualizer_LegendExperience" aria-hidden="true" />
           <span>{labels?.experienceLegend || 'EXPERIENCE (fixed-position timeline)'}</span>
         </div>
         {viewMode !== 'distribution' && <div className="HasmVisualizer_LegendItem">
+          <EntityIcon type="FACT" decorative />
           <span className="HasmVisualizer_LegendMark HasmVisualizer_LegendFact" aria-hidden="true" />
           <span>{labels?.factLegend || 'FACT (solid = recorded; hollow = reflected)'}</span>
         </div>}
         <div className="HasmVisualizer_LegendItem">
+          <EntityIcon type="LINK" decorative />
           <span className="HasmVisualizer_LegendMark HasmVisualizer_LegendLink" aria-hidden="true" />
           <span>{labels?.linkLegend || 'LINK (dashed line)'}</span>
         </div>

@@ -313,6 +313,10 @@ export function createCommitGraph2D(container, payload, theme, onSelect, onHover
 
   // SequentialIndex mirrors the table via transform; timeline modes own native graph scrolling.
   let scrollTop = initialViewState && Number.isFinite(initialViewState.scrollTop) ? initialViewState.scrollTop : 0;
+  const horizontalScrollElement = scrollSync?.horizontalScrollElement;
+  if (horizontalScrollElement && Number.isFinite(initialViewState?.scrollLeft)) {
+    horizontalScrollElement.scrollLeft = initialViewState.scrollLeft;
+  }
   const updateLinkGeometry = () => {
     const bounds = container.getBoundingClientRect();
     let left = Math.max(bounds.left, 0);
@@ -375,6 +379,7 @@ export function createCommitGraph2D(container, payload, theme, onSelect, onHover
   // Forward wheel input to the shared scroll state (the table applies + clamps it); this pane has
   // no native scroll of its own so the browser would otherwise just ignore the wheel here.
   const handleWheel = (event) => {
+    if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
     event.preventDefault();
     scrollSync?.onScroll(scrollTop + event.deltaY);
   };
@@ -395,7 +400,10 @@ export function createCommitGraph2D(container, payload, theme, onSelect, onHover
     container.style.overflow = "";
     container.style.overflowY = "";
   };
-  disposeFn.getViewState = () => ({ scrollTop });
+  disposeFn.getViewState = () => ({
+    scrollTop,
+    ...(horizontalScrollElement ? { scrollLeft: horizontalScrollElement.scrollLeft } : {}),
+  });
   disposeFn.setScrollTop = setScrollTop;
   // Lets the FACT table emphasize graph dots when a row is hovered.
   disposeFn.setHighlight = setHighlight;

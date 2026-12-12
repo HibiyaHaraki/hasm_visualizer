@@ -95,6 +95,15 @@ test("SVG renders dashed LINKs, follows scrolling, and highlights LINKs from hol
     let hovered;
     let selected;
     dispose = createCommitGraph2D(container, payload, theme, (node) => { selected = node; }, (node) => { hovered = node; });
+    let prevented = false;
+    container.listeners.get("wheel")({
+      deltaX: 40, deltaY: 0, preventDefault: () => { prevented = true; },
+    });
+    assert.equal(prevented, false);
+    container.listeners.get("wheel")({
+      shiftKey: true, deltaX: 0, deltaY: 40, preventDefault: () => { prevented = true; },
+    });
+    assert.equal(prevented, false);
     const elements = container.descendants();
     const links = elements.filter((element) => element.getAttribute("stroke-dasharray"));
     assert.equal(links.length, 9);

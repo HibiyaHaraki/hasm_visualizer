@@ -81,7 +81,12 @@ relationships approach a two-unit minimum. Final Y positions preserve the
 layer's parent-centroid mean.
 3D time coordinates follow the selected time scale and Z scale. 2D SequentialIndex
 keeps equally spaced, newest-first FACT rows and its FACT/Time table; Z scale changes
-row height. Linear/Logarithmic hide the table and project layout time coordinates
+row height. The graph lanes scroll horizontally independently of the table, which
+reserves approximately 20 characters each for the EXPERIENCE badge and FACT title,
+plus the date. If the window is narrower than this minimum, the page must scroll
+horizontally rather than clipping the table. The graph's horizontal scroll position
+is retained in view snapshots. The legend pairs entity logos with the graph's
+line/marker symbols and explanatory labels. Linear/Logarithmic hide the table and project layout time coordinates
 onto a newest-first Y-axis, retaining distance ratios and aligning simultaneous
 FACTs (including reflections). Ticks show FACT dates; overlapping labels are omitted,
 not moved. Z scale changes the timeline extent. These modes use native graph

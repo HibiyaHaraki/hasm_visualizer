@@ -146,13 +146,23 @@ a.HasmVisualizer_ExperienceBadge.badge:focus-visible { outline: 2px solid var(--
 .HasmVisualizer_PanelHeader h2 { margin: 0; font-family: inherit; font-size: 1rem; letter-spacing: 0.03em; }
 .HasmVisualizer_ScopeFooter { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--theme-border); }
 
-/* Keep the FACT table immediately after the last lane; scroll horizontally rather than clip lanes. */
+/* Keep the table visible while the graph lanes scroll independently. */
+.HasmVisualizer_Container .HasmVisualizer_StageWithTable {
+  min-width: calc(42ch + 12rem);
+}
 .HasmVisualizer_Container .HasmVisualizer_Split2D {
   position: absolute;
   inset: 0;
   display: flex;
   min-height: 0;
+  overflow: hidden;
+}
+.HasmVisualizer_Container .HasmVisualizer_GraphViewport2D {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 100%;
   overflow-x: auto;
+  overflow-y: hidden;
 }
 .HasmVisualizer_Container .HasmVisualizer_GraphPane2D {
   position: relative;
@@ -172,9 +182,10 @@ a.HasmVisualizer_ExperienceBadge.badge:focus-visible { outline: 2px solid var(--
   filter: brightness(1.3);
 }
 .HasmVisualizer_Container .HasmVisualizer_FactTablePane {
-  flex: 1 0 240px;
-  height: 100%;
-  overflow: auto;
+  flex: 1 0 calc(42ch + 12rem);
+  height: calc(100% - var(--HasmVisualizer-graph-scrollbar-height, 0px));
+  overflow-x: hidden;
+  overflow-y: auto;
   border-left: 1px solid var(--theme-border);
   background: var(--theme-soft);
 }
@@ -215,7 +226,7 @@ a.HasmVisualizer_ExperienceBadge.badge:focus-visible { outline: 2px solid var(--
 }
 .HasmVisualizer_Container .HasmVisualizer_FactTable th:last-child,
 .HasmVisualizer_Container .HasmVisualizer_FactTable td:last-child {
-  width: 92px;
+  width: 12rem;
 }
 .HasmVisualizer_Container .HasmVisualizer_FactTable tbody tr {
   cursor: pointer;
