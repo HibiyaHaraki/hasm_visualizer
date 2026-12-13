@@ -4,8 +4,8 @@ import { experienceIdOf, factIdOf, linkIdOf } from './modelScope.js';
 
 const ids = (entity, snake, camel) => (entity?.[snake] || entity?.[camel] || []).map(String);
 
-// SEQ-MD-03: project each distinct LINK endpoint onto its directly associated EXPERIENCEs.
-function distributionGeometry(payload, model) {
+// [REQ-03-RULE-027] SEQ-MD-03: project LINK endpoints onto directly associated EXPERIENCEs.
+export function distributionGeometry(payload, model) {
   const nodes = payload.nodes3d.filter((node) => node.entityType === 'EXPERIENCE');
   const byId = new Map(nodes.map((node) => [String(node.id), node]));
   const endpoints = new Map(nodes.map((node) => [String(node.id), [String(node.id)]]));
@@ -65,8 +65,8 @@ function distributionGeometry(payload, model) {
   return { nodes, parents, links };
 }
 
-// [REQ-03-FUNC-513] Selectable XY projection of EXPERIENCEs and projected LINKs.
-export default function ExperienceDistribution({ payload, model, theme, onSelect, onHover }) {
+// [REQ-03-FUNC-513][REQ-03-RULE-027] Selectable XY projection with search emphasis.
+export default function ExperienceDistribution({ payload, model, theme, onSelect, onHover, searchKeys = new Set(), selectedSearch = null }) {
   const { nodes, parents, links } = useMemo(() => distributionGeometry(payload, model), [payload, model]);
   const { colors, linkColor } = useMemo(() => ({
     colors: buildExperienceColorMaps(payload, theme, model).trunkColorByPositionKey,
@@ -125,23 +125,30 @@ export default function ExperienceDistribution({ payload, model, theme, onSelect
       {links.map(({ id, name, from, to, path }, index) => {
         const node = { id, entityType: 'LINK', label: name || `${from.label} \u2194 ${to.label}`, x: from.x, y: from.y, z: 0,
           linkedEntityIds: [from.id, to.id] };
+        const searchKey = `LINK:${id}`;
+        const matched = searchKeys.has(searchKey);
         return (
           <g key={`${id}-${index}`} role="button" tabIndex="0" aria-label={`Open LINK: ${node.label}`}
             onClick={(event) => activate(event, node)} onKeyDown={(event) => activate(event, node)}
             onMouseEnter={(event) => onHover(node, event)} onMouseLeave={(event) => onHover(null, event)}>
             <path d={path} fill="none" stroke="transparent" strokeWidth="1.2" />
-            <path d={path} fill="none" stroke={linkColor} strokeWidth="0.22" strokeDasharray="0.5 0.35" pointerEvents="none" />
+            <path d={path} fill="none" stroke={matched ? theme.textColor : linkColor}
+              strokeWidth={selectedSearch === searchKey ? '0.55' : matched ? '0.38' : '0.22'}
+              strokeDasharray="0.5 0.35" pointerEvents="none" />
           </g>
         );
       })}
       {nodes.map((node, index) => {
         const label = labels[index];
+        const searchKey = `EXPERIENCE:${node.id}`;
+        const matched = searchKeys.has(searchKey);
         return (
           <g key={node.id} role="button" tabIndex="0" aria-label={`Open EXPERIENCE: ${label.full}`}
             onClick={(event) => activate(event, node)} onKeyDown={(event) => activate(event, node)}
             onMouseEnter={(event) => onHover(node, event)} onMouseLeave={(event) => onHover(null, event)}>
             <title>{label.full}</title>
-            <circle cx={node.x} cy={-node.y} r="0.65" fill={colors.get(positionKey(node.x, node.y))} />
+            <circle cx={node.x} cy={-node.y} r={selectedSearch === searchKey ? '1.05' : matched ? '0.85' : '0.65'}
+              fill={colors.get(positionKey(node.x, node.y))} stroke={matched ? theme.textColor : 'none'} strokeWidth="0.18" />
             <text x={node.x} y={label.y} textAnchor="middle" fill={theme.textColor} fontSize="0.9">
               {label.text}
             </text>

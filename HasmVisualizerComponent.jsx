@@ -21,8 +21,10 @@ import { createLogger } from '../hasm_logger/src/react/logger.js';
 import './visualizer-design.css';
 import { ExperienceBadge, experienceAtNode } from './ExperienceBadge.jsx';
 import { ExperienceMultiSelect } from './ExperienceMultiSelect.jsx';
-import ExperienceDistribution from './ExperienceDistribution.jsx';
+import ExperienceDistribution, { distributionGeometry } from './ExperienceDistribution.jsx';
 import { EntityIcon } from './EntityIcon.jsx';
+import { SearchControls, SearchResults, useEntitySearch } from './EntitySearch.jsx';
+import { renderedSearchKeys, searchResultKey, searchResultModel } from './searchModel.js';
 
 const logger = createLogger('hasm-3d-visualizer');
 
@@ -102,7 +104,7 @@ function toggleOptionOnPlainClick(event, apply) {
 // sample packages; with `model` and `computeLayout` it renders a host application's live package,
 // so copying this folder (including its hasm_logo submodule) alongside src/hasm_color_pattern
 // and src/hasm_logger reproduces both.
-// [REQ-03-RULE-024] Canonical entity marks keep graph chrome and legend labels icon-first.
+// [REQ-03-RULE-024][REQ-03-RULE-027] Icon-first graph chrome and shared search.
 export function HasmVisualizerComponent({
   colorPattern = 'classic',
   labels,
@@ -118,12 +120,21 @@ export function HasmVisualizerComponent({
   overlaySlot = null,
   initialViewState = null,
   viewStateRef = null,
+  searchEntities = null,
+  searchModel = null,
+  initialSearchQuery = '',
+  initialSearchResponse = null,
+  onSearchQueryChange = null,
+  onSearchResponseChange = null,
+  searchHelp = '',
+  onSearchEffect = null,
 }) {
   const sceneRef = useRef(null);
   const disposeSceneRef = useRef(() => {});
   // Camera/view state is kept per view mode: 2D (orthographic zoom) and 3D (perspective
   // position/quaternion) states are incompatible, so each mode restores only its own state.
   const viewStateByModeRef = useRef(initialViewState?.views || {});
+  const discardNextCaptureRef = useRef(false);
   const lastModeRef = useRef('2d');
   const hasComputedRef = useRef(false);
 
@@ -142,6 +153,13 @@ export function HasmVisualizerComponent({
   const [isSceneRendering, setIsSceneRendering] = useState(false);
   const [is3DReady, setIs3DReady] = useState(false);
   const [renderError, setRenderError] = useState('');
+  const [searchScope, setSearchScope] = useState(null);
+  const previousSearchViewRef = useRef(null);
+  const searchScopeKeyRef = useRef('');
+  const [showFactTable, setShowFactTable] = useState(true);
+  const [showSearchTable, setShowSearchTable] = useState(false);
+  const [selectedSearch, setSelectedSearch] = useState(null);
+  const [noticeDismissed, setNoticeDismissed] = useState(false);
   const rendererFallbackMessage = labels?.rendererFallback || '3D rendering is unavailable; switched to 2D.';
   const renderingFailedMessage = labels?.renderingFailed || 'The 2D graph could not be rendered.';
 
@@ -166,12 +184,28 @@ export function HasmVisualizerComponent({
 
   const currentSample = SAMPLE_HASM_MODELS[selectedModelIndex] || SAMPLE_HASM_MODELS[0];
   const activeModel = model || currentSample.model;
+  const search = useEntitySearch(searchModel || activeModel, searchEntities, initialSearchQuery, onSearchQueryChange,
+    initialSearchResponse, onSearchResponseChange);
+  const results = search.response?.results || [];
+  const searchKeys = useMemo(() => new Set(results.map(searchResultKey)), [search.response]);
+  const searchStateRef = useRef(null);
+  searchStateRef.current = { searchKeys, selectedSearch };
+  useEffect(() => {
+    if (search.response) setShowSearchTable(true);
+    setSelectedSearch(null);
+    setNoticeDismissed(false);
+  }, [search.response]);
+  useEffect(() => {
+    setSearchScope(null);
+    previousSearchViewRef.current = null;
+  }, [activeModel]);
   const showSampleSelector = !model;
 
-  const personOptions = useMemo(() => listPersonOptions(activeModel), [activeModel]);
-  const experienceOptions = useMemo(() => listExperienceOptions(activeModel, scope.personIds), [activeModel, scope.personIds]);
-  const scopedModel = useMemo(() => scopeModel(activeModel, scope), [activeModel, scope]);
-  const totalEntityCount = useMemo(() => countModelEntities(activeModel), [activeModel]);
+  const baseModel = searchScope || activeModel;
+  const personOptions = useMemo(() => listPersonOptions(baseModel), [baseModel]);
+  const experienceOptions = useMemo(() => listExperienceOptions(baseModel, scope.personIds), [baseModel, scope.personIds]);
+  const scopedModel = useMemo(() => scopeModel(baseModel, scope), [baseModel, scope]);
+  const totalEntityCount = useMemo(() => countModelEntities(baseModel), [baseModel]);
   const scopedEntityCount = useMemo(() => countModelEntities(scopedModel), [scopedModel]);
   const scopedNonFactEntityCount = (scopedModel?.people?.length || 0)
     + (scopedModel?.experiences?.length || 0)
@@ -233,6 +267,14 @@ export function HasmVisualizerComponent({
     [layoutPayload, maxRenderedNodes, renderedTimeScale, viewMode],
   );
   const combinedBudgetWarning = [layoutBudgetWarning, budgetWarning].filter(Boolean).join(' ');
+  const renderedKeys = useMemo(() => renderedSearchKeys(renderPayload), [renderPayload]);
+  const distributionLinks = useMemo(() => new Set(
+    viewMode === 'distribution' && renderPayload && renderedModel
+      ? distributionGeometry(renderPayload, renderedModel).links.map((link) => `LINK:${link.id}`) : [],
+  ), [viewMode, renderPayload, renderedModel]);
+  const outsideResults = results.filter((result) => result.entityType !== 'PERSON'
+    && !renderedKeys.has(searchResultKey(result)) && !distributionLinks.has(searchResultKey(result)));
+  const resultSetKey = JSON.stringify(results.map(searchResultKey).sort());
 
   // 2D-mode helpers: fact rows (newest first, matching graph rows) and the lane count that
   // drives the graph's pixel width so the FACT table follows the last EXPERIENCE lane.
@@ -314,6 +356,10 @@ export function HasmVisualizerComponent({
     disposeSceneRef.current?.setHighlight?.(hoveredNode ?? null);
   }, [hoveredNode, viewMode]);
 
+  useEffect(() => {
+    disposeSceneRef.current?.setSearchHighlights?.(searchKeys, selectedSearch);
+  }, [searchKeys, selectedSearch, viewMode]);
+
   const themeColors = getPatternById(colorPattern).colors;
   const experienceColors = useMemo(() => {
     if (!renderPayload) return null;
@@ -352,10 +398,10 @@ export function HasmVisualizerComponent({
 
   const applyPersonIds = useCallback((personIds) => {
     // EXPERIENCE picks that no longer belong to any selected PERSON are dropped.
-    const allowed = new Set(listExperienceOptions(activeModel, personIds).map((option) => option.id));
+    const allowed = new Set(listExperienceOptions(baseModel, personIds).map((option) => option.id));
     setScope((current) => ({ personIds, experienceIds: current.experienceIds.filter((id) => allowed.has(id)) }));
     setSelectedNode(null);
-  }, [activeModel]);
+  }, [baseModel]);
 
   const applyExperienceIds = useCallback((experienceIds) => {
     setScope((current) => ({ ...current, experienceIds }));
@@ -379,7 +425,9 @@ export function HasmVisualizerComponent({
 
     // Capture previous camera view state before cleanup, keyed by the mode that created it.
     // Only keep complete states: a state captured from a broken/disposed graph must never be restored.
-    if (typeof disposeSceneRef.current?.getViewState === 'function') {
+    const discardPrevious = discardNextCaptureRef.current;
+    discardNextCaptureRef.current = false;
+    if (!discardPrevious && typeof disposeSceneRef.current?.getViewState === 'function') {
       const captured = disposeSceneRef.current.getViewState();
       const isComplete2D = lastModeRef.current === '2d' && Number.isFinite(captured?.scrollTop);
       const isComplete3D = lastModeRef.current === '3d'
@@ -423,8 +471,8 @@ export function HasmVisualizerComponent({
             viewStateByModeRef.current[viewMode],
             {
               onScroll: (nextScrollTop) => syncScrollTop2D(nextScrollTop),
-              rowHeightPx: measuredRowHeightPx || rowHeightPx,
-              headerHeightPx: measuredHeaderHeightPx || TABLE_HEADER_HEIGHT_PX,
+              rowHeightPx: (!isTimeAxis2D && measuredRowHeightPx) || rowHeightPx,
+              headerHeightPx: (!isTimeAxis2D && measuredHeaderHeightPx) || TABLE_HEADER_HEIGHT_PX,
               timeScaleMode: renderedTimeScale,
               timeLabel: labels?.factTime || 'Time',
               horizontalScrollElement: graphViewportRef.current,
@@ -453,6 +501,7 @@ export function HasmVisualizerComponent({
           );
           if (active) setIs3DReady(typeof disposeSceneRef.current.setTopView === 'function');
         }
+        disposeSceneRef.current?.setSearchHighlights?.(searchStateRef.current.searchKeys, searchStateRef.current.selectedSearch);
         if (active) setIsSceneRendering(false);
       } catch (error) {
         setIsSceneRendering(false);
@@ -472,7 +521,7 @@ export function HasmVisualizerComponent({
       setIs3DReady(false);
       cancel(frameId);
       setIsSceneRendering(false);
-      if (typeof disposeSceneRef.current?.getViewState === 'function') {
+      if (!discardNextCaptureRef.current && typeof disposeSceneRef.current?.getViewState === 'function') {
         const captured = disposeSceneRef.current.getViewState();
         const isComplete = viewMode === '2d'
           ? Number.isFinite(captured?.scrollTop)
@@ -482,6 +531,7 @@ export function HasmVisualizerComponent({
         }
       }
       disposeSceneRef.current();
+      disposeSceneRef.current = () => {};
     };
   }, [renderPayload, viewMode, colorPattern, handleSelectNode, resolvedFactDates, rendererFallbackMessage, renderingFailedMessage, rowHeightPx, renderedTimeScale, labels?.factTime, relationshipModel]);
 
@@ -493,6 +543,42 @@ export function HasmVisualizerComponent({
     <main className="visualizer-page HasmVisualizer_Container">
 
       {headerSlot}
+
+      <SearchControls state={search} help={searchHelp} />
+      {search.response && outsideResults.length > 0 && !noticeDismissed
+        && (!searchScope || searchScopeKeyRef.current !== resultSetKey) && (
+        <div className="HasmVisualizer_SearchPopupAnchor">
+        <div className="HasmVisualizer_SearchNotice" role="dialog" aria-label="Search results outside graph">
+          <span>{outsideResults.length} search results are outside the current graph.</span>
+          <button type="button" className="btn btn-outline-secondary" onClick={() => {
+            if (!searchScope) {
+              previousSearchViewRef.current = {
+                scope, views: { ...viewStateByModeRef.current,
+                  [viewMode]: disposeSceneRef.current.getViewState?.() },
+              };
+            }
+            discardNextCaptureRef.current = true;
+            viewStateByModeRef.current = {};
+            setScope(EMPTY_SCOPE);
+            setSearchScope(searchResultModel(searchModel || activeModel, results));
+            searchScopeKeyRef.current = resultSetKey;
+            logger.info('[SEQ-MD-03][SEARCH] showing search result scope');
+          }}>Show all in Graph</button>
+          <button type="button" className="btn btn-outline-secondary" onClick={() => setNoticeDismissed(true)}>Dismiss</button>
+        </div>
+        </div>
+      )}
+      {searchScope && searchScopeKeyRef.current === resultSetKey && outsideResults.length > 0 && (
+        <p role="status">Some results cannot be drawn within the current rendering limits or have no graph geometry.</p>
+      )}
+      {searchScope && <p role="status">Timeline anchors are selected heuristically; the scope may not be the smallest possible.</p>}
+      {searchScope && <button type="button" className="btn btn-outline-secondary" onClick={() => {
+        discardNextCaptureRef.current = true;
+        viewStateByModeRef.current = previousSearchViewRef.current?.views || {};
+        setScope(previousSearchViewRef.current?.scope || EMPTY_SCOPE);
+        setSearchScope(null);
+        searchScopeKeyRef.current = '';
+      }}>Restore previous graph</button>}
 
       <div className="visualizer-toolbar HasmVisualizer_Toolbar" role="region" aria-label={labels?.graphControls || 'Graph controls'}>
         {showSampleSelector && (
@@ -659,6 +745,15 @@ export function HasmVisualizerComponent({
               {labels?.distributionView || 'XY'}
             </button>
           </div>
+          <div className="HasmVisualizer_ControlGroup">
+            <span className="HasmVisualizer_Label">Tables</span>
+            <div className="HasmVisualizer_TableToggles">
+              {viewMode === '2d' && <label><input type="checkbox" checked={showFactTable}
+                onChange={(event) => setShowFactTable(event.target.checked)} /> FACT table</label>}
+              <label><input type="checkbox" checked={showSearchTable}
+                onChange={(event) => setShowSearchTable(event.target.checked)} /> Search results</label>
+            </div>
+          </div>
         </div>
 
         {viewMode === '3d' && (
@@ -716,6 +811,7 @@ export function HasmVisualizerComponent({
         {toolbarSlot ? <div className="HasmVisualizer_ToolbarActions">{toolbarSlot}</div> : null}
       </div>
 
+      <div className="HasmVisualizer_GraphAndResults">
       {/* GRAPH STAGE (2D split view or 3D WebGL) */}
       <div className={`graph-stage HasmVisualizer_Stage${viewMode === '2d' && !isTimeAxis2D && !needsScope ? ' HasmVisualizer_StageWithTable' : ''}`} aria-label={viewMode === '2d' ? '2D Commit Graph' : viewMode === '3d' ? '3D Commit Graph' : 'EXPERIENCE distribution graph'}>
         {needsScope ? (
@@ -728,7 +824,7 @@ export function HasmVisualizerComponent({
         ) : viewMode === '2d' ? (
           <div className="HasmVisualizer_Split2D" style={{ '--HasmVisualizer-row-height': `${rowHeightPx}px` }}>
             <div className="HasmVisualizer_GraphViewport2D" ref={graphViewportRef}
-              style={{ flexBasis: isTimeAxis2D ? '100%' : `${graphPaneWidthPx}px` }}
+              style={{ flexBasis: isTimeAxis2D && !showFactTable ? '100%' : `${graphPaneWidthPx}px` }}
               role="region" aria-label={labels?.graphLanes || 'Graph lanes'} tabIndex={0}>
               <div
                 className="graph-canvas HasmVisualizer_Canvas HasmVisualizer_GraphPane2D"
@@ -736,8 +832,8 @@ export function HasmVisualizerComponent({
                 ref={sceneRef}
               />
             </div>
-            {!isTimeAxis2D && <div
-              className="HasmVisualizer_FactTablePane"
+            <div
+              className={`HasmVisualizer_FactTablePane${showFactTable ? '' : ' HasmVisualizer_FactTableHidden'}`}
               ref={factTableRef}
               onScroll={(event) => syncScrollTop2D(event.currentTarget.scrollTop)}
             >
@@ -779,12 +875,13 @@ export function HasmVisualizerComponent({
                   })}
                 </tbody>
               </table>
-            </div>}
+            </div>
           </div>
         ) : viewMode === 'distribution' ? (
           renderPayload && renderedModel && <ExperienceDistribution
             payload={renderPayload} model={renderedModel}
             theme={themeColors} onSelect={handleSelectNode}
+            searchKeys={searchKeys} selectedSearch={selectedSearch}
             onHover={(node, event) => setHoveredNode(node ? { ...node, screenX: event.clientX, screenY: event.clientY } : null)} />
         ) : (
           <div className="graph-canvas HasmVisualizer_Canvas" ref={sceneRef} />
@@ -821,6 +918,20 @@ export function HasmVisualizerComponent({
             ))}
           </div>
         )}
+      </div>
+      {showSearchTable && <SearchResults results={results} selected={selectedSearch}
+        onSelect={(result) => setSelectedSearch(searchResultKey(result))}
+        onDetail={(result) => {
+          const node = renderPayload?.nodes3d.find((item) => item.id === result.id && item.entityType === result.entityType);
+          handleSelectNode({ ...node, ...result, label: result.title });
+        }}
+        onEffect={onSearchEffect ? (result) => onSearchEffect(result, search.query) : null}
+        unavailable={(result) => result.entityType === 'PERSON'
+          || (viewMode === 'distribution' && result.entityType === 'FACT')
+          || (viewMode === 'distribution' && result.entityType === 'LINK' && !distributionLinks.has(searchResultKey(result)))
+          || (viewMode === '3d' && result.entityType === 'EXPERIENCE'
+            && !renderPayload?.lines3d.some((line) => line.lineType === 'BRANCH' && line.id === `branch-${result.id}`))
+          || (!renderedKeys.has(searchResultKey(result)) && !distributionLinks.has(searchResultKey(result)))} />}
       </div>
 
       {/* LEGEND */}
@@ -861,7 +972,8 @@ export function HasmVisualizerComponent({
           </div>
           <div className="HasmVisualizer_InspectorMeta">
             <span>ID: {selectedNode.id}</span>
-            <span>Position 3D: ({selectedNode.x.toFixed(1)}, {selectedNode.y.toFixed(1)}, {selectedNode.z.toFixed(1)})</span>
+            {[selectedNode.x, selectedNode.y, selectedNode.z].every(Number.isFinite) &&
+              <span>Position 3D: ({selectedNode.x.toFixed(1)}, {selectedNode.y.toFixed(1)}, {selectedNode.z.toFixed(1)})</span>}
           </div>
         </div>
       )}

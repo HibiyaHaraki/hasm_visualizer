@@ -300,6 +300,7 @@ function graphBounds(payload) {
   return bounds;
 }
 
+// [REQ-03-RULE-027] Render the 3D graph with persistent search emphasis.
 export function createCommitGraph(container, payload, theme, onSelect, onHover, factDatesById, initialViewState, onError, relationshipModel = {}) {
   const width = Math.max(container.clientWidth, 1);
   const height = Math.max(container.clientHeight, 1);
@@ -393,6 +394,7 @@ export function createCommitGraph(container, payload, theme, onSelect, onHover, 
   const experienceMeshesById = new Map();
   const factMeshesById = new Map();
   const experienceLabelObjects = [];
+  const experienceLabelsById = new Map();
   const highlightColor = ensureReadableColor(theme.textColor, theme.textBackgroundColor);
   // BRANCH_OUT lands on the child EXPERIENCE (`to`); BRANCH_MERGE departs from it (`from`); everything else uses `to`.
   const resolveLineColor = (line) => {
@@ -434,6 +436,7 @@ export function createCommitGraph(container, payload, theme, onSelect, onHover, 
       label.renderOrder = 1;
       scene.add(label);
       experienceLabelObjects.push(label);
+      experienceLabelsById.set(node.id, label);
     }
     lineMeshes.push(mesh);
     fovCulledMeshes.push(mesh);
@@ -558,20 +561,34 @@ export function createCommitGraph(container, payload, theme, onSelect, onHover, 
   };
   renderer.domElement.addEventListener("webglcontextlost", handleContextLost);
 
+  let hovered = null;
+  let searchKeys = new Set();
+  let selectedSearch = null;
   const setHighlight = (node) => {
+    hovered = node;
     const highlightedIds = new Set(node ? [node.id, ...(node.linkedEntityIds || []), ...(node.parentExperienceIds || [])] : []);
     if (node?.entityType === "FACT") {
       const experienceId = experienceIdByPositionKey.get(positionKey(node.x, node.y));
       if (experienceId) highlightedIds.add(experienceId);
     }
     experienceMeshesById.forEach((mesh, id) => {
-      mesh.material.color.set(highlightedIds.has(id) ? highlightColor : mesh.userData.baseColor);
+      const matched = searchKeys.has(`EXPERIENCE:${id}`);
+      const selected = selectedSearch === `EXPERIENCE:${id}`;
+      mesh.material.color.set(highlightedIds.has(id) || matched ? highlightColor : mesh.userData.baseColor);
+      mesh.material.emissive.set(matched ? highlightColor : 0x000000);
+      mesh.material.emissiveIntensity = selected ? 0.8 : 0.25;
+      experienceLabelsById.get(id)?.scale.set(selected ? 4.5 : 3, selected ? 1.125 : 0.75, 1);
     });
     factMeshesById.forEach((meshes, id) => {
       meshes.forEach((mesh) => {
-        const highlighted = highlightedIds.has(id);
+        const matched = searchKeys.has(`FACT:${id}`);
+        const selected = selectedSearch === `FACT:${id}`;
+        const highlighted = highlightedIds.has(id) || matched;
         mesh.material.color.set(highlighted ? highlightColor : mesh.userData.baseColor);
         mesh.material.opacity = highlighted ? 1 : mesh.userData.baseOpacity;
+        mesh.scale.setScalar(selected ? 2 : matched ? 1.4 : 1);
+        mesh.material.emissive.set(matched ? highlightColor : 0x000000);
+        mesh.material.emissiveIntensity = selected ? 0.8 : 0.25;
       });
     });
     // LINK meshes are always visible; emphasize (brighter color, higher opacity) whenever a
@@ -583,6 +600,14 @@ export function createCommitGraph(container, payload, theme, onSelect, onHover, 
       mesh.material.color.set(emphasized ? highlightColor : mesh.userData.baseColor);
       mesh.material.opacity = emphasized ? mesh.userData.highlightOpacity : mesh.userData.baseOpacity;
     }));
+    linkRecords.forEach(({ line, mesh }) => {
+      const searchKey = `LINK:${line.id}`;
+      if (searchKeys.has(searchKey)) {
+        mesh.material.color.set(highlightColor);
+        mesh.material.opacity = 1;
+      }
+      mesh.material.dashSize = searchKey === selectedSearch ? 0.8 : 0.35;
+    });
     renderVisibleScene();
   };
 
@@ -668,6 +693,11 @@ export function createCommitGraph(container, payload, theme, onSelect, onHover, 
       ? new THREE.Vector3(0, -0.000001, 1).normalize()
       : new THREE.Vector3(0, 0, 1);
     fitView(autoFitDirection);
+  };
+  disposeFn.setSearchHighlights = (keys, selected) => {
+    searchKeys = keys;
+    selectedSearch = selected;
+    setHighlight(hovered);
   };
   return disposeFn;
 }

@@ -33,7 +33,7 @@ export function computeVisualizerLayoutJS(model, filter) {
     nodes.push({
       id,
       entityType: "EXPERIENCE",
-      label: experience.experience_name || experience.name || "Experience",
+      label: experience.experience_name || experience.experienceName || experience.name || "Experience",
       x,
       y,
       z: 0.0,
@@ -151,7 +151,7 @@ export function computeVisualizerLayoutJS(model, filter) {
     nodes.push({
       id: personIdOf(person),
       entityType: "PERSON",
-      label: person.person_name || person.name || "Person",
+      label: person.person_name || person.personName || person.name || "Person",
       x: -5.0,
       y: index * 2.0,
       z: 0.0,

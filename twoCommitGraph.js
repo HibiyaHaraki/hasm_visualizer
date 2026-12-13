@@ -46,6 +46,7 @@ function readThemeVar(container, name, fallback) {
   return value || fallback;
 }
 
+// [REQ-03-RULE-027] Render the 2D graph with persistent search emphasis.
 export function createCommitGraph2D(container, payload, theme, onSelect, onHover, factDatesById, initialViewState, scrollSync, relationshipModel = {}) {
   if (scrollSync?.timeScaleMode === "SequentialIndex") payload = deduplicateFactPlacements(payload);
   container.textContent = "";
@@ -137,6 +138,7 @@ export function createCommitGraph2D(container, payload, theme, onSelect, onHover
   }
 
   const header = document.createElement("div");
+  const experienceLabels = new Map();
   header.style.cssText = `position: absolute; top: 0; left: 0; right: 0; z-index: 2; height: ${headerHeightPx}px; background: ${theme.textBackgroundColor}; border-bottom: 1px solid ${borderColor}; box-sizing: border-box;`;
   if (isTimeline) {
     const axisLabel = document.createElement("span");
@@ -164,6 +166,7 @@ export function createCommitGraph2D(container, payload, theme, onSelect, onHover
       const labelGap = Math.min(LANE_LABEL_GAP_PX, laneWidthPx / 4);
       label.style.cssText = `position: absolute; left: ${laneXPx(key) + labelGap}px; top: 50%; transform: translateY(-50%); color: ${trunkColor}; font-weight: 700; font-size: 0.78rem; white-space: nowrap; max-width: ${Math.max(laneWidthPx - labelGap, 0)}px; overflow: hidden; text-overflow: ellipsis; background: transparent; border: 0; padding: 0; text-align: left; cursor: ${onSelect ? "pointer" : "default"};`;
       header.appendChild(label);
+      experienceLabels.set(node.id, label);
     });
   container.appendChild(header);
 
@@ -283,7 +286,11 @@ export function createCommitGraph2D(container, payload, theme, onSelect, onHover
     });
 
   // Highlight hovered node plus its linked entities / parent EXPERIENCEs (same rule as 3D).
+  let hovered = null;
+  let searchKeys = new Set();
+  let selectedSearch = null;
   function setHighlight(node) {
+    hovered = node;
     const highlightedIds = new Set(node ? [node.id, ...(node.linkedEntityIds || []), ...(node.parentExperienceIds || [])] : []);
     if (node?.entityType === "FACT") {
       const experienceId = experienceIdByPositionKey.get(positionKey(node.x, node.y));
@@ -291,15 +298,25 @@ export function createCommitGraph2D(container, payload, theme, onSelect, onHover
     }
     trackedElements.forEach(({ element, node: elementNode, baseColor, isStroke }) => {
       const highlighted = elementNode && highlightedIds.has(elementNode.id);
-      const color = highlighted ? highlightColor : baseColor;
+      const searchKey = elementNode && `${elementNode.entityType}:${elementNode.id}`;
+      const matched = searchKey && searchKeys.has(searchKey);
+      const selected = searchKey && searchKey === selectedSearch;
+      const color = highlighted || matched ? highlightColor : baseColor;
       if (isStroke) {
         element.setAttribute("stroke", color);
+        element.setAttribute("stroke-width", selected ? BRANCH_STROKE_PX * 2.5 : matched ? BRANCH_STROKE_PX * 1.6 : BRANCH_STROKE_PX);
       } else if (elementNode && !elementNode.isDirectFact) {
         element.setAttribute("stroke", color);
-        element.setAttribute("fill", highlighted ? color : "none");
+        element.setAttribute("fill", highlighted || matched ? color : "none");
       } else {
         element.setAttribute("fill", color);
       }
+      if (!isStroke) element.setAttribute("r", Math.min(FACT_RADIUS_PX * (selected ? 1.7 : matched ? 1.3 : 1), laneWidthPx * 0.45));
+    });
+    experienceLabels.forEach((element, id) => {
+      const matched = searchKeys.has(`EXPERIENCE:${id}`);
+      element.style.textDecoration = matched ? 'underline' : '';
+      element.style.outline = selectedSearch === `EXPERIENCE:${id}` ? `2px solid ${highlightColor}` : '';
     });
 
     const emphasizedLinkRefs = new Set();
@@ -309,6 +326,14 @@ export function createCommitGraph2D(container, payload, theme, onSelect, onHover
       ref.element.setAttribute(ref.colorAttr, emphasized ? highlightColor : ref.baseColor);
       ref.element.setAttribute("opacity", emphasized ? ref.highlightOpacity : ref.baseOpacity);
     }));
+    linkRecords.forEach(({ line, element }) => {
+      const searchKey = `LINK:${line.id}`;
+      if (searchKeys.has(searchKey)) {
+        element.setAttribute("stroke", highlightColor);
+        element.setAttribute("opacity", "1");
+      }
+      element.setAttribute("stroke-width", searchKey === selectedSearch ? 4 : searchKeys.has(searchKey) ? 2.5 : LINK_STROKE_PX);
+    });
   }
 
   // SequentialIndex mirrors the table via transform; timeline modes own native graph scrolling.
@@ -407,5 +432,10 @@ export function createCommitGraph2D(container, payload, theme, onSelect, onHover
   disposeFn.setScrollTop = setScrollTop;
   // Lets the FACT table emphasize graph dots when a row is hovered.
   disposeFn.setHighlight = setHighlight;
+  disposeFn.setSearchHighlights = (keys, selected) => {
+    searchKeys = keys;
+    selectedSearch = selected;
+    setHighlight(hovered);
+  };
   return disposeFn;
 }

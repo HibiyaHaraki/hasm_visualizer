@@ -27,6 +27,26 @@
 .HasmVisualizer_ScaleValue { min-width: 3ch; font-size: 0.8rem; font-variant-numeric: tabular-nums; color: var(--theme-text); }
 .HasmVisualizer_ToolbarActions { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; max-width: 100%; }
 .HasmVisualizer_ToolbarActions > * { max-width: 100%; white-space: normal; }
+.HasmVisualizer_Search { padding: 12px 16px; border: 1px solid var(--theme-border); color: var(--theme-text); background: var(--theme-soft); }
+.HasmVisualizer_SearchForm { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.HasmVisualizer_SearchForm label { display: grid; gap: 4px; flex: 1 1 14rem; }
+.HasmVisualizer_Search p { margin: 8px 0 0; }
+.HasmVisualizer_SearchPopupAnchor { position: relative; z-index: 5; }
+.HasmVisualizer_SearchNotice { position: absolute; top: 0; right: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: min(32rem, 100%); padding: 10px; color: var(--theme-text); background: var(--theme-soft); border: 1px solid var(--theme-border); box-shadow: 0 4px 12px color-mix(in srgb, var(--theme-text) 18%, transparent); }
+.HasmVisualizer_TableToggles { display: flex; flex-wrap: wrap; gap: 10px; color: var(--theme-text); }
+.HasmVisualizer_TableToggles label { display: flex; align-items: center; gap: 5px; }
+.HasmVisualizer_GraphAndResults { display: flex; flex: 1 0 auto; min-width: 0; }
+.HasmVisualizer_GraphAndResults > .graph-stage { flex: 1 1 0; min-width: 0; }
+.HasmVisualizer_GraphAndResults .HasmVisualizer_FactTablePane { flex: 1 1 40%; min-width: 0; }
+.HasmVisualizer_SearchResults { flex: 0 1 32rem; min-width: min(18rem, 40%); max-width: 40%; height: max(320px, calc(100dvh - 250px)); overflow: auto; color: var(--theme-text); background: var(--theme-soft); border: 1px solid var(--theme-border); border-left: 0; }
+.HasmVisualizer_SearchResults table { width: 100%; border-collapse: collapse; }
+.HasmVisualizer_SearchResults th, .HasmVisualizer_SearchResults td { padding: 8px; border-bottom: 1px solid var(--theme-border); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.HasmVisualizer_SearchResults th { position: sticky; top: 0; background: var(--theme-soft); z-index: 1; }
+.HasmVisualizer_SearchResults td span { display: block; font-size: 0.8rem; }
+.HasmVisualizer_SearchResults td button + button { margin-top: 4px; }
+.HasmVisualizer_SearchResults tr.is-selected { background: var(--theme-surface); outline: 2px solid var(--theme-text); outline-offset: -2px; }
+.HasmVisualizer_SearchResult { color: var(--theme-text); background: transparent; border: 0; padding: 0; text-align: left; text-decoration: underline; cursor: pointer; }
+.HasmVisualizer_FactTableHidden { position: absolute; top: 0; right: 0; width: 1px; visibility: hidden; pointer-events: none; }
 
 /* Bootstrap utility classNames (form-select/form-range/btn/btn-outline-secondary) are applied
    alongside the HasmVisualizer_* classes below so controls match a Bootstrap host's look. This
@@ -200,6 +220,8 @@ a.HasmVisualizer_ExperienceBadge.badge:focus-visible { outline: 2px solid var(--
   border-left: 1px solid var(--theme-border);
   background: var(--theme-soft);
 }
+.HasmVisualizer_Container .HasmVisualizer_GraphAndResults .HasmVisualizer_StageWithTable { min-width: 0; }
+.HasmVisualizer_Container .HasmVisualizer_GraphAndResults .HasmVisualizer_FactTablePane { flex: 1 1 40%; min-width: 0; }
 .HasmVisualizer_Container .HasmVisualizer_FactTable {
   width: 100%;
   border-collapse: collapse;
@@ -237,7 +259,7 @@ a.HasmVisualizer_ExperienceBadge.badge:focus-visible { outline: 2px solid var(--
 }
 .HasmVisualizer_Container .HasmVisualizer_FactTable th:last-child,
 .HasmVisualizer_Container .HasmVisualizer_FactTable td:last-child {
-  width: 12rem;
+  width: 40%;
 }
 .HasmVisualizer_Container .HasmVisualizer_FactTable tbody tr {
   cursor: pointer;
@@ -322,6 +344,8 @@ a.HasmVisualizer_ExperienceBadge.badge:focus-visible { outline: 2px solid var(--
   .HasmVisualizer_ToolbarActions { margin-left: 0; min-width: 0; }
   .HasmVisualizer_ToolbarActions > * { font-size: 0.82rem; padding: 6px 10px; }
   .HasmVisualizer_ScopePanel { position: fixed; top: 72px; right: 12px; bottom: 12px; left: auto; width: min(440px, calc(100% - 24px)); max-height: none; }
+  .HasmVisualizer_GraphAndResults { flex-direction: column; }
+  .HasmVisualizer_SearchResults { min-width: 0; max-width: none; flex: 0 0 auto; height: min(40dvh, 20rem); border-left: 1px solid var(--theme-border); }
 }
 
 @media (max-height: 600px) {
