@@ -87,6 +87,11 @@ Driving a host application's own package, with layout computed by a backend:
 
 ### Props
 
+Hosts may pass an optional React `viewStateRef`. Its `getViewState()` method
+returns the current filter, scope, view mode and per-mode camera/scroll snapshot.
+Use this before switching between a full model and a search effect-area model;
+restore it through `initialViewState`. Omitting the ref preserves existing behavior.
+
 | Prop | Default | Purpose |
 | --- | --- | --- |
 | `colorPattern` | `'classic'` | `hasm_color_pattern` id driving every derived color. |

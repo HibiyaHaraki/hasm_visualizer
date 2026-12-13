@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createCommitGraph, buildEntityColors, buildExperienceColorMaps, positionKey, limitRenderedNodes, DEFAULT_MAX_RENDERED_NODES } from './threeCommitGraph.js';
 import { createCommitGraph2D } from './twoCommitGraph.js';
 import { computeFactRows, factRowKey, computeLaneIndexByKey, graphWidthForLaneCount, ROW_HEIGHT_PX, TABLE_HEADER_HEIGHT_PX, TIME_AXIS_WIDTH_PX, deduplicateFactPlacements } from './graph2DLayout.js';
@@ -117,6 +117,7 @@ export function HasmVisualizerComponent({
   toolbarSlot = null,
   overlaySlot = null,
   initialViewState = null,
+  viewStateRef = null,
 }) {
   const sceneRef = useRef(null);
   const disposeSceneRef = useRef(() => {});
@@ -339,6 +340,15 @@ export function HasmVisualizerComponent({
         [viewMode]: disposeSceneRef.current.getViewState?.() || viewStateByModeRef.current[viewMode] },
     });
   }, [onSelectNode]);
+
+  useImperativeHandle(viewStateRef, () => ({
+    getViewState: () => ({
+      ...settingsRef.current,
+      views: { ...viewStateByModeRef.current,
+        [settingsRef.current.viewMode]: disposeSceneRef.current.getViewState?.()
+          || viewStateByModeRef.current[settingsRef.current.viewMode] },
+    }),
+  }), []);
 
   const applyPersonIds = useCallback((personIds) => {
     // EXPERIENCE picks that no longer belong to any selected PERSON are dropped.
